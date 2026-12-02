@@ -62,6 +62,7 @@ npm run dev
 | 礼服试穿 | `dress_fitting` | 试穿记录 | 礼服款式、尺码修改、试穿日期 |
 | 妆发造型 | `makeup` | 造型方案 | 化妆师、发型设计、试妆日期 |
 | 摄影录像 | `photo_video` | 拍摄计划 | 摄影师、拍摄清单、取景地点 |
+| 镜头接力 | `shot_relay` | 拍摄交接单 | 镜头编号、机位、入场入口、接单/交付 |
 | 演出节目 | `entertainment` | 节目单 | 节目类型、表演时长、演员名单 |
 | 婚车调度 | `transport` | 车辆安排 | 车辆型号、司机安排、接送路线 |
 | 应急预案 | `emergency` | 应急方案 | 风险场景、备选方案、联系人 |
@@ -72,6 +73,10 @@ npm run dev
 ## 约定
 
 - 全部模块共享`frontend/src/views/WorkbenchView.vue|tsx`和一套资源路由。
+  镜头接力在 `frontend/src/views/RelayBoardView.vue` 使用独立交接视图，接口在
+  `app/routers/shot_relay.py`，规则在 `app/services/shot_relay.py`。
 - 各模块的校验和状态流转位于对应的服务文件中。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+- 镜头接力的领单、改场、交付都在 `store.edit` 独占事务里校验，保证一张交接单只有一位
+  领取人、同一镜头只有一份成片。

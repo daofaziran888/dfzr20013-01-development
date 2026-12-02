@@ -70,6 +70,32 @@
       </tbody>
     </table></div>
 
+    <section v-if="meta.key === 'ceremony_flow'" class="relay-block cue-inline" data-testid="ceremony-cue-panel">
+      <h3>下一环节提示 · 关联拍摄交接单</h3>
+      <p class="page-desc">
+        选择本环节对应的实际镜头编号后发出提示；交接视图会先核对上一镜头成片是否回传、本机位是否确认到位，
+        再告诉总控可以开场还是仍要等机位反馈。
+      </p>
+      <form class="filter-bar" @submit.prevent="sendCeremonyCue">
+        <label class="filter-item">
+          <span>本环节镜头</span>
+          <select v-model="cueLink" data-testid="ceremony-cue-shot">
+            <option value="">选择镜头</option>
+            <option v-for="ticket in cueTickets" :key="ticket.交接单" :value="ticket.镜头编号">
+              {{ ticket.镜头编号 }} · {{ ticket.环节名称 }} · {{ ticket.机位 }}
+            </option>
+          </select>
+        </label>
+        <button class="btn primary" data-testid="ceremony-cue-send" type="submit">发出下一环节提示</button>
+      </form>
+      <p v-if="cueMessage" class="relay-cue-result" data-testid="ceremony-cue-result">{{ cueMessage }}</p>
+      <ul v-if="cueChecks.length" class="cue-checks" data-testid="ceremony-cue-checks">
+        <li v-for="check in cueChecks" :key="check.检查项" :class="{ fail: !check.通过 }">
+          {{ check.通过 ? '✓' : '✗' }} {{ check.检查项 }}：{{ check.说明 }}
+        </li>
+      </ul>
+    </section>
+
     <div v-if="showCreate" class="modal-backdrop" data-testid="create-modal">
       <form class="modal" @submit.prevent="submitCreate">
         <h3>登记{{ meta.entity }}</h3>
@@ -103,6 +129,8 @@ import {
   moduleMeta,
   runAction as applyAction,
 } from '@/api/backend-service'
+import { issueCue, loadRelayBoard } from '@/api/shot-relay'
+import type { RelayTicket } from '@/api/shot-relay'
 import type { EntryRow } from '@/data/types'
 
 const props = defineProps<{ moduleKey: string }>()
@@ -115,6 +143,42 @@ const filterFields = meta.fields.slice(0, 3)
 const showCreate = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
+const cueTickets = ref<RelayTicket[]>([])
+const cueLink = ref('')
+const cueMessage = ref('')
+const cueChecks = ref<{ 检查项: string; 说明: string; 通过: boolean }[]>([])
+
+async function refreshCueTickets() {
+  if (meta.key !== 'ceremony_flow') return
+  try {
+    const payload = await loadRelayBoard()
+    cueTickets.value = payload.ceremony
+  } catch {
+    cueTickets.value = []
+  }
+}
+
+async function sendCeremonyCue() {
+  cueMessage.value = ''
+  cueChecks.value = []
+  if (!cueLink.value) {
+    cueMessage.value = '请先选择本环节对应的实际镜头编号'
+    return
+  }
+  try {
+    const ticket = cueTickets.value.find((item) => item.镜头编号 === cueLink.value)
+    const row = ticket
+      ? rows.value.find((item) => String(item['环节名称']) === ticket.环节名称)
+      : undefined
+    const result = await issueCue('陆明', cueLink.value, row ? Number(row.id) : null)
+    if (!result.ok) throw new Error(result.message ?? '下一环节提示发送失败')
+    cueMessage.value = `${result.message ?? ''}${ticket ? `（${ticket.环节名称}）` : ''}`
+    cueChecks.value = result.checks ?? []
+  } catch (error) {
+    cueMessage.value = error instanceof Error ? error.message : '下一环节提示发送失败'
+  }
+}
+
 const stats = computed(() => [
   { label: meta.metrics[0], value: total.value },
   { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },
@@ -190,5 +254,8 @@ async function reload() {
   }
 }
 
-onMounted(reload)
+onMounted(async () => {
+  await reload()
+  await refreshCueTickets()
+})
 </script>
